@@ -1,47 +1,12 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const palettes = {
-  Ember: ["#111d28","#327f91","#7bc4bb","#f9ce79","#ff7741","#fc4932"],
-  Alpine: ["#103536","#328980","#78c4aa","#eee7a7","#fefae1"],
-  Cobalt: ["#f8f3e6","#9aaacb","#416cb7","#113682","#06184d"],
+  Volcanic: ["#111d28","#50a4ac","#f9ce79","#ff7741","#fc4932"],
+  Vintage: ["#103536","#328980","#78c4aa","#eee7a7","#fefae1"],
+  Blueprint: ["#f8f3e6","#9aaacb","#416cb7","#113682","#06184d"],
   Orchid: ["#241737","#764cbb","#e888d6","#f7abb3","#ffce91"],
-  Carbon: ["#efece2","#9c998e","#57544e","#12120f"]
+  Minimal: ["#efece2","#9c998e","#57544e","#12120f"]
 };
-const defaults = {seed:4271,detail:5,bands:32,weight:1.6,palette:"Ember",title:true};
-const historyStack = [defaults];
-let cursor = 0, frame, cacheKey, paths;
-const current = () => historyStack[cursor];
-
-function commit(change) {
-  const next = {...current(), ...change};
-  if (JSON.stringify(next) === JSON.stringify(current())) return render(current());
-  historyStack.splice(cursor+1, Infinity, next);
-  if (historyStack.length > 100) historyStack.shift();
-  else cursor++;
-  render(next);
-}
-
-for (const [id,label,min,max,step] of [
-  ["bands","Contours",8,48,1], ["detail","Ruggedness",1,10,1], ["weight","Line weight",0.5,4,0.1]
-]) {
-  $("ranges").insertAdjacentHTML("beforeend",
-    `<div class="row"><label for="${id}">${label}</label><output id="${id}Value" for="${id}"></output></div>
-    <input type="range" id="${id}" min="${min}" max="${max}" step="${step}">`);
-  $(id).oninput = () => {
-    cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(() => render({...current(),[id]:+$(id).value}));
-  };
-  $(id).onchange = () => commit({[id]:+$(id).value});
-}
-
-for (const [name,colors] of Object.entries(palettes)) {
-  const button = document.createElement("button");
-  button.title = name;
-  button.setAttribute("aria-label",name);
-  button.style.background = `linear-gradient(145deg,${colors.join(",")})`;
-  button.onclick = () => commit({palette:name});
-  $("inks").append(button);
-}
 
 function mix(colors,t) {
   const x = t*(colors.length-1);
@@ -50,57 +15,253 @@ function mix(colors,t) {
   return "rgb("+[1,3,5].map(k=>Math.round(channel(i,k)*(1-x+i)+channel(i+1,k)*(x-i))).join(",")+")";
 }
 
-function landscape(seed) {
-  const first = ["Copper","Silent","Ash","Juniper","Granite","Echo","Silver","Ochre"];
-  const last = ["Basin","Divide","Ridge","Range","Hollow","Pass","Valley"];
-  return first[seed%8]+" "+last[Math.floor(seed/8)%7];
+
+
+const initial={lat:35.3606,lon:138.7274,width:24,name:"Mount Fuji",palette:"Volcanic",
+  title:true,model:false,bands:40,weight:1.6,angle:32,gain:1};
+const places=[initial,{lat:37.7456,lon:-119.5936,name:"Yosemite Valley",width:32},
+  {lat:37.751,lon:14.9934,name:"Mount Etna",width:36}];
+let view={...initial}, grid, epoch=0, lines, animation;
+const clean=text=>String(text).replace(/[<>&"'\u0000-\u001f]/g,"").slice(0,32);
+const coords=v=>Math.abs(v.lat).toFixed(4)+"°"+(v.lat<0?"S":"N")+"  "+
+  Math.abs(v.lon).toFixed(4)+"°"+(v.lon<0?"W":"E");
+const clampWidth=w=>Math.max(2,Math.min(200,Math.round(w)));
+const notify=text=>$("status").textContent=text;
+const ranges={bands:["Contours",8,64,1],weight:["Line weight",.5,4,.1],
+  angle:["Rotation",0,360,1],gain:["Vertical scale",0,2,.1]};
+
+function settings(str){
+  const p=new URLSearchParams(str.split("#").pop());
+  const v={...initial};
+  if(!p.has("lat")||!p.has("lon")) throw Error("Missing coordinates");
+  for(const key of ["lat","lon","width",...Object.keys(ranges)]){
+    if(!p.has(key)) continue;
+    const n=Number(p.get(key)), spec=ranges[key];
+    if(!Number.isFinite(n)||!p.get(key).trim()||spec&&(n<spec[1]||n>spec[2])) throw Error("Invalid setting");
+    v[key]=spec?Math.round(n/spec[3])*spec[3]:n;
+  }
+  geo.frame(v);
+  v.width=clampWidth(v.width);
+  v.title=p.get("title")!=="false";
+  v.model=p.get("model")==="true";
+  v.name=clean(p.get("name")||"");
+  if(Object.hasOwn(palettes,p.get("palette"))) v.palette=p.get("palette");
+  return v;
+}
+function controls(){
+  $("ranges").replaceChildren();
+  for(const key of view.model?["angle","gain"]:["bands","weight"]){
+    const [label,min,max,step]=ranges[key];
+    $("ranges").insertAdjacentHTML("beforeend",'<div class="row"><label for="'+key+'">'+label+
+      '</label><output id="'+key+'Value" for="'+key+'"></output></div><input id="'+key+
+      '" type="range" min="'+min+'" max="'+max+'" step="'+step+'">');
+    $(key).oninput=()=>{
+      view[key]=+$(key).value;
+      cancelAnimationFrame(animation);
+      animation=requestAnimationFrame(draw);
+    };
+  }
+  $("name").value=view.name;
+  $("title").checked=view.title;
+}
+for(const [name,colors] of Object.entries(palettes)){
+  const button=document.createElement("button");
+  button.title=name;
+  button.setAttribute("aria-label",name);
+  button.style.background="linear-gradient(145deg,"+colors.join(",")+")";
+  button.onclick=()=>{view.palette=name;draw()};
+  $("inks").append(button);
 }
 
-function render(state) {
-  cancelAnimationFrame(frame);
-  const {seed,bands,detail,weight,palette,title} = state;
-  for (const id of ["seed","bands","detail","weight"]) {
-    $(id).value = state[id];
-    if (id !== "seed") $(id+"Value").value = id==="weight" ? weight.toFixed(1)+" px" : state[id];
-  }
-  $("title").checked = title;
-  $("back").disabled = cursor===0;
-  $("forward").disabled = cursor===historyStack.length-1;
-  $("palette").textContent = palette;
-  for (const button of $("inks").children) button.setAttribute("aria-pressed",button.title===palette);
 
-  const key = [seed,bands,detail].join("/");
-  if (key !== cacheKey) {
-    paths = terrain({seed,bands,detail});
-    cacheKey = key;
+function draw(){
+  if(!grid) return;
+  const {heights,low,high}=grid;
+  const {palette,angle,gain,bands,weight,model,title,width}=view;
+  const [paper,...inks]=palettes[palette];
+  const ink=["Blueprint","Minimal"].includes(palette)?"#152235":"#fff4dc";
+  const label=clean(view.name).trim();
+  let art;
+  if(model){
+    art=relief({heights,angle,gain,paper,inks});
+    art=title?art:'<g transform="translate(0 45)">'+art+'</g>';
+  }else{
+    if(lines?.length!==bands){
+      lines=Array.from({length:bands},(_,i)=>contour(heights,low+(high-low)*(i+.5)/bands));
+    }
+    art=lines.map((d,i)=>`<path stroke="${mix(inks,i/(bands-1))}" d="${d}"/>`).join("");
+    art=`<g transform="translate(0 ${title?-45:0})" fill="none" stroke-linejoin="round" stroke-width="${weight}">${art}</g>`;
   }
-  const [paper,...inks] = palettes[palette];
-  const ink = ["Carbon","Cobalt"].includes(palette) ? "#1b2232" : "#fff5dc";
-  const name = landscape(seed);
-  const lines = paths.map((d,i)=>`<path d="${d}" stroke="${mix(inks,i/(bands-1))}"/>`).join("");
-  $("print").innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600" viewBox="0 0 900 600" role="img" aria-label="${name}, ${palette} contour print">
-    <rect width="900" height="600" fill="${paper}"/>
-    <g fill="none" stroke-width="${weight}" stroke-linejoin="round">${lines}</g>
-    ${title ? `<g fill="${ink}">
-      <rect y="514" width="900" height="86" fill="${paper}"/>
-      <text x="30" y="570" font-family="Georgia,serif" font-size="39">${name}</text>
-      <text x="866" y="563" text-anchor="end" font-family="monospace" font-size="15" letter-spacing="2">STRATA / ${String(seed).padStart(6,"0")}</text>
-    </g>` : ""}
-  </svg>`;
+  const range=Math.round(low)+" to "+Math.round(high)+" m";
+  const footer=title?`<rect y="510" width="900" height="90" fill="${paper}"/>
+    <g fill="${ink}"><text x="25" y="562" font-family="Georgia,serif" font-size="${Math.min(39,660/Math.max(1,label.length))}">${label}</text>
+    <g font-family="monospace" text-anchor="end" font-size="15" letter-spacing="1">
+    <text x="873" y="544">${coords(view)}</text><text x="873" y="567">${range}  /  ${width} km</text></g></g>`:"";
+  $("print").innerHTML=`<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600" viewBox="0 0 900 600" role="img" aria-label="${label} ${model?"relief":"contours"}">
+    <metadata>Mapzen Terrain Tiles. Attribution in credits.txt and https://github.com/tilezen/joerd/blob/master/docs/attribution.md</metadata>
+    <rect width="900" height="600" fill="${paper}"/>${art}${footer}
+    <rect x="0" y="580" width="260" height="20" fill="${paper}"/>
+    <text x="25" y="593" font-size="10" font-family="Arial,sans-serif" fill="${ink}">STRATA ATLAS  /  Mapzen · USGS &amp; contributors</text></svg>`;
+  $("radius").value=width/2;
+  $("width").textContent=width+" km";
+  $("plus").disabled=width<=2;
+  $("minus").disabled=width>=200;
+  $("model").setAttribute("aria-pressed",model);
+  $("map").setAttribute("aria-pressed",!model);
+  $("palette").textContent=palette;
+  for(const b of $("inks").children) b.setAttribute("aria-pressed",b.title===palette);
+  for(const key of Object.keys(ranges)) if($(key)){
+    $(key).value=view[key];
+    $(key+"Value").value=Number(view[key].toFixed(1))+({angle:"°",weight:" px",gain:"×"}[key]||"");
+  }
+  $("hint").textContent=high-low<1?"Nearly flat area · Try zooming out":model?"Drag to rotate":"Drag to pan · Click to center";
+  $("elevation").textContent=range;
 }
-
-$("seed").onchange = () => {
-  if ($("seed").checkValidity()) commit({seed:+$("seed").value});
-  else $("seed").value = current().seed;
+async function load(next,replace=false){
+  const token=++epoch;
+  $("results").replaceChildren();
+  notify("Loading elevation…");
+  try{
+    const data=await geo.sample(next);
+    if(token!==epoch) return;
+    grid=data; lines=null;
+    view=replace?{...next}:{...view,...next};
+    $("query").value=view.lat.toFixed(5)+", "+view.lon.toFixed(5);
+    controls(); draw(); notify("");
+  }catch(error){
+    if(token!==epoch) return;
+    console.warn(error);
+    $("radius").value=view.width/2;
+    notify("Could not load terrain. Check your connection or reset to Fuji.");
+  }
+}
+function center(lat,lon,name,width=view.width){
+  if(typeof lat!=="number"||typeof lon!=="number"||!Number.isFinite(lat+lon)||Math.abs(lat)>84||Math.abs(lon)>180) return notify("Use latitude ±84° and longitude ±180°.");
+  load({lat,lon,name:clean(name),width});
+}
+const pan=(x,y)=>{
+  const v=geo.move(view,x,y);
+  center(v.lat,v.lon,"Selected terrain");
 };
-$("seed").onkeydown = e => { if(e.key==="Enter") e.target.blur(); };
-$("title").onchange = () => commit({title:$("title").checked});
-$("shuffle").onclick = () => commit({seed:1+(current().seed+Math.floor(Math.random()*999998))%999999});
-$("reset").onclick = () => commit(defaults);
-$("back").onclick = () => render(historyStack[--cursor]);
-$("forward").onclick = () => render(historyStack[++cursor]);
+$("radius").onchange=()=>{
+  const input=$("radius");
+  if(!input.checkValidity()){
+    input.value=view.width/2;
+    return notify("Use 1-100 km in half-kilometer steps.");
+  }
+  load({lat:view.lat,lon:view.lon,width:2*input.value});
+};
+$("radius").onkeydown=e=>{if(e.key==="Enter") e.target.blur()};
+$("plus").onclick=()=>load({lat:view.lat,lon:view.lon,width:clampWidth(view.width/1.5)});
+$("minus").onclick=()=>load({lat:view.lat,lon:view.lon,width:clampWidth(view.width*1.5)});
+$("reset").onclick=()=>load(initial,true);
+[...$("presets").children].forEach((b,i)=>b.onclick=()=>{
+  const {lat,lon,name,width}=places[i]; center(lat,lon,name,width);
+});
+$("title").onchange=()=>{view.title=$("title").checked;draw()};
+$("name").oninput=()=>{view.name=clean($("name").value);draw()};
+for(const mode of ["map","model"]) $(mode).onclick=()=>{
+  view.model=mode==="model"; controls(); draw();
+};
 
-const dialog = document.querySelector("dialog");
+let lastSearch=0;
+document.querySelector("form").onsubmit=async event=>{
+  event.preventDefault();
+  const q=$("query").value.trim();
+  $("results").replaceChildren();
+  const pair=q.match(/^([+-]?(?:\d+\.?\d*|\.\d+))[,\s]+([+-]?(?:\d+\.?\d*|\.\d+))$/);
+  if(pair) return center(+pair[1],+pair[2],"Selected terrain");
+  if(!q || /^[\d.,+\s-]+$/.test(q)) return notify("Enter a place or latitude, longitude.");
+  if(Date.now()-lastSearch<1200) return notify("Wait a moment before searching again.");
+  lastSearch=Date.now();
+  const token=++epoch;
+  $("results").replaceChildren();
+  notify("Searching Photon…");
+  try{
+    const r=await fetch("https://photon.komoot.io/api/?limit=4&lang=en&q="+encodeURIComponent(q),{signal:AbortSignal.timeout(12000)});
+    if(!r.ok) throw Error();
+    const {features}=await r.json();
+    if(token!==epoch) return;
+    notify(features.length?"":"No matches. Try coordinates.");
+    for(const f of features.slice(0,4)){
+      const [lon,lat]=f.geometry.coordinates,p=f.properties;
+      const b=document.createElement("button");
+      b.textContent=[p.name||p.street||q,p.city,p.state,p.country].filter(Boolean).join(", ");
+      b.onclick=()=>center(lat,lon,p.name||p.street||q);
+      $("results").append(b);
+    }
+  }catch{if(token===epoch) notify("Search unavailable. Enter latitude, longitude instead.")}
+};
+
+const surface=$("print");
+let drag;
+surface.onpointerdown=e=>{
+  if(!grid||!e.isPrimary) return;
+  surface.setPointerCapture(e.pointerId);
+  drag={x:e.clientX,y:e.clientY,angle:view.angle};
+};
+surface.onpointermove=e=>{
+  if(!drag||!e.isPrimary) return;
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+  if(view.model){
+    view.angle=(Math.round(drag.angle+dx*360/surface.clientWidth)%360+360)%360;
+    cancelAnimationFrame(animation);
+    animation=requestAnimationFrame(draw);
+  }else surface.firstChild.style.transform="translate("+dx+"px,"+dy+"px)";
+};
+surface.onpointercancel=()=>{drag=null;draw()};
+surface.onpointerup=e=>{
+  if(!drag||!e.isPrimary) return;
+  const rect=surface.getBoundingClientRect(),dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+  drag=null;
+  if(view.model) return;
+  surface.firstChild.style.transform="";
+  if(Math.hypot(dx,dy)<5){
+    const y=(e.clientY-rect.top)/rect.height;
+    if(view.title&&y>.85) return;
+    pan((e.clientX-rect.left)/rect.width-.5,y-(view.title ? .425 : .5));
+  }else pan(-dx/rect.width,-dy/rect.height);
+};
+surface.onkeydown=e=>{
+  const delta={ArrowRight:[1,0],ArrowLeft:[-1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+  if(!delta||e.repeat) return;
+  e.preventDefault();
+  if(view.model){view.angle=(view.angle+delta[0]*10+360)%360;draw()}
+  else pan(delta[0]/5,delta[1]/5);
+};
+$("share").onclick=()=>{
+  const file=location.protocol==="file:";
+  $("link").value=(file?"":location.href.split("#")[0])+"#"+new URLSearchParams(view);
+  $("advice").textContent=file?"Paste this code into Share on another copy of Atlas. Includes coordinates and title.":"This URL includes coordinates and title. Recipients need access to this site.";
+  $("copy").textContent="Copy";
+  $("sharing").showModal();
+};
+$("dismiss").onclick=()=>$("sharing").close();
+$("copy").onclick=async()=>{
+  $("link").select();
+  try{await navigator.clipboard.writeText($("link").value);$("copy").textContent="Copied"}
+  catch{$("copy").textContent="Select and copy manually"}
+};
+$("restore").onsubmit=e=>{
+  e.preventDefault();
+  try{
+    const v=settings(e.target.elements[0].value);
+    $("sharing").close();load(v,true);
+  }catch{$("advice").textContent="Invalid settings. Paste an Atlas code or link."}
+};
+$("poster").onclick=()=>{$("downloads").close();window.print()};
+async function start(){
+  if(location.hash){
+    if(!grid) await load(initial,true);
+    try{return await load(settings(location.hash),true)}
+    catch{await load(initial,true);notify("Invalid link. Showing Mount Fuji.");return}
+  }
+  await load(initial,true);
+}
+window.onhashchange=start;
+start();
+
+const dialog = $("downloads");
 $("export").onclick = () => dialog.showModal();
 $("close").onclick = () => dialog.close();
 async function rasterize(blob) {
@@ -120,11 +281,11 @@ for (const format of ["png","svg"]) {
     const status = dialog.querySelector('[role="status"]');
     status.textContent = "Preparing print…";
     $("png").disabled = $("svg").disabled = true;
-    const {seed,palette} = current();
+    const {lat,lon,palette} = view;
     try {
       const vector = new Blob([$("print").innerHTML],{type:"image/svg+xml"});
       const link = document.createElement("a");
-      link.download = `strata-${seed}-${palette}.${format}`;
+      link.download = `atlas-${lat.toFixed(3)}-${lon.toFixed(3)}-${palette}.${format}`;
       link.href = URL.createObjectURL(format==="svg" ? vector : await rasterize(vector));
       link.click();
       setTimeout(()=>URL.revokeObjectURL(link.href),30000);
@@ -135,4 +296,3 @@ for (const format of ["png","svg"]) {
     } finally { $("png").disabled = $("svg").disabled = false; }
   };
 }
-render(defaults);

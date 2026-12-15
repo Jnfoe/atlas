@@ -1,54 +1,6 @@
-/* Strata • deterministic contour geometry. No DOM or rendering dependencies. */
 (() => {
   "use strict";
-
-  const step = 3;
-  const cols = 900 / step + 1;
-  const rows = 600 / step + 1;
-
-  // Interpolate projections onto seeded gradients at the four lattice corners.
-  function noiseField(seed) {
-    const gradients = new Float64Array(512);
-    for (let i = 0; i < gradients.length; i += 2) {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      const angle = seed * (2 * Math.PI / 4294967296);
-      gradients[i] = Math.cos(angle);
-      gradients[i + 1] = Math.sin(angle);
-    }
-    function dot(x, y, dx, dy) {
-      const i = ((x * 73 ^ y * 157) & 255) * 2;
-      return gradients[i] * dx + gradients[i + 1] * dy;
-    }
-    const fade = t => t * t * t * (t * (6 * t - 15) + 10);
-    return (x, y) => {
-      const i = Math.floor(x), j = Math.floor(y);
-      const u = x - i, v = y - j, a = fade(u), b = fade(v);
-      const top = (1 - a) * dot(i, j, u, v) + a * dot(i + 1, j, u - 1, v);
-      const bottom = (1 - a) * dot(i, j + 1, u, v - 1) + a * dot(i + 1, j + 1, u - 1, v - 1);
-      return top + b * (bottom - top);
-    };
-  }
-
-  function relief(seed, detail) {
-    const noise = noiseField(seed);
-    const heights = new Float64Array(cols * rows);
-    let low = Infinity, high = -Infinity;
-    for (let j = 0; j < rows; j++) {
-      for (let i = 0; i < cols; i++) {
-        const x = i * step / 340 + 0.43, y = j * step / 340 + 0.61;
-        // Warp the domain before layering increasingly fine ridges.
-        const u = x + 0.53 * noise(x + 24, y + 8);
-        const v = y + 0.53 * noise(x + 3, y + 33);
-        const h = noise(u, v) + 0.32 * noise(2 * v + 11, -2 * u)
-          + detail * (0.016 * noise(4 * u, 4 * v + 7)
-          + 0.005 * noise(8 * v, 8 * u) + 0.0016 * noise(16 * u, 16 * v));
-        heights[j * cols + i] = h;
-        low = Math.min(low, h);
-        high = Math.max(high, h);
-      }
-    }
-    return { heights, low, high };
-  }
+  const step=3, cols=301, rows=201;
 
   // Each edge has one integer key shared by both adjacent cells.
   // Even keys point right from a sample, odd keys point down.
@@ -113,10 +65,5 @@
     for (const key of graph.keys()) trace(key);
     return path;
   }
-
-  globalThis.terrain = function terrain({ seed = 4271, detail = 5, bands = 32 } = {}) {
-    const { heights, low, high } = relief(seed, detail);
-    return Array.from({ length: bands }, (_, i) =>
-      contour(heights, low + (high - low) * (i + 0.5) / bands));
-  };
+  globalThis.contour = contour;
 })();

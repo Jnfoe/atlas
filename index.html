@@ -4,40 +4,55 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 38 36%22%3E%3Cpath fill=%22none%22 stroke=%22%23d94c25%22 stroke-width=%223%22 d=%22M2 13 19 4 36 13 19 22Z M2 19 19 28 36 19 M2 25 19 34 36 25%22/%3E%3C/svg%3E">
-<title>Strata — Contour studio</title>
+<title>Strata Atlas — Terrain prints</title>
 <link rel="stylesheet" href="studio.css">
-<script defer src="terrain.js"></script>
+<script defer src="fuji.js"></script>
+<script defer src="geo.js"></script>
+<script defer src="contour.js"></script>
+<script defer src="relief.js"></script>
 <script defer src="studio.js"></script>
 </head>
 <body>
 <header>
-<h1><svg width="38" height="36" viewBox="0 0 38 36" aria-hidden="true"><path fill="none" stroke="#d94c25" stroke-width="3" d="M2 13 19 4 36 13 19 22Z M2 19 19 28 36 19 M2 25 19 34 36 25"/></svg>Strata</h1>
-<span class="tag">Contour studio</span>
-<div class="actions">
-<button id="back" title="Undo" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 4 3 10l6 6M3 10h11q7 0 7 6v3"/></svg></button>
-<button id="forward" title="Redo" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="m15 4 6 6-6 6m6-6H10q-7 0-7 6v3"/></svg></button>
+<h1><svg width="38" height="36" viewBox="0 0 38 36" aria-hidden="true"><path fill="none" stroke="#d94c25" stroke-width="3" d="M2 13 19 4 36 13 19 22Z M2 19 19 28 36 19 M2 25 19 34 36 25"/></svg>Strata <em>Atlas</em></h1>
+<div class="actions"><button id="share">Share</button>
 <button id="export" class="solid"><svg viewBox="0 0 24 24"><path d="M12 2v13m-5-5 5 5 5-5M3 15v6h18v-6"/></svg>Export</button>
 </div>
 </header>
 <main>
 <section aria-label="Print preview">
-<div id="print"></div>
-<div class="caption"><span>Preview</span><span>3 : 2 &nbsp; / &nbsp; 3600 × 2400 px</span></div>
+<div class="row toolbar">
+<div class="modes"><button id="map">Contours</button><button id="model">3D relief</button></div>
+<div class="zoom"><button id="minus" aria-label="Zoom out">−</button><span id="width"></span><button id="plus" aria-label="Zoom in">+</button></div>
+</div>
+<div id="print" tabindex="0" aria-label="Terrain. Use arrow keys to pan, or left and right to rotate relief."></div>
+<div class="row meta"><span id="hint"></span><span id="elevation"></span></div>
+<div class="credits">Terrain © <a href="credits.txt" target="_blank">Mapzen &amp; contributors</a> · Search by Photon © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap contributors</a></div>
 </section>
 <aside>
-<div class="row"><h2>Terrain</h2><button id="reset">Reset</button></div>
-<div class="row seed"><label for="seed">Seed</label><input id="seed" type="number" min="1" max="999999" required></div>
-<button id="shuffle" class="solid"><svg viewBox="0 0 24 24"><path d="M2 6h3c6 0 8 12 13 12h4m-4-4 4 4-4 4M2 18h3q3 0 5-4m4-5q2-3 4-3h4m-4-4 4 4-4 4"/></svg>New terrain</button>
+<div class="row"><h2>Location</h2><button id="reset">Reset</button></div>
+<label for="query" class="explain">Search a place or enter latitude, longitude</label>
+<form><input id="query" type="search" aria-label="Place or latitude, longitude" placeholder="Place or latitude, longitude" required maxlength="140"><button class="solid" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 7 7"/></svg></button></form>
+<div id="results"></div>
+<div id="presets"><button>Fuji</button><button>Yosemite</button><button>Etna</button></div>
+<div role="status" id="status"></div>
+<label class="row radius">Radius (km)<input type="number" id="radius" min="1" max="100" step="0.5" required></label>
+<label for="name">Print title</label>
+<input id="name" maxlength="32">
 <div id="ranges"></div>
 <div class="row"><h2>Palette</h2><span id="palette"></span></div>
 <div id="inks"></div>
 <label class="row toggle">Print caption<input type="checkbox" id="title"></label>
 </aside>
 </main>
-<dialog aria-labelledby="heading">
+<dialog id="downloads" aria-labelledby="heading">
 <div class="row"><h2 id="heading">Export print</h2><button id="close" aria-label="Close">×</button></div>
 <button id="svg">SVG <span>Editable vector</span></button>
 <button id="png">PNG <span>3600 × 2400 px</span></button>
+<button id="poster">Print <span>Paper or PDF</span></button>
 <div role="status"></div>
 </dialog>
+<dialog id="sharing"><div class="row"><h2>Share this view</h2><button id="dismiss" aria-label="Close link">×</button></div>
+<p id="advice"></p><input id="link" readonly aria-label="View URL or settings"><button id="copy">Copy</button>
+<form id="restore"><input placeholder="Paste settings" aria-label="Paste settings" required><button>Load</button></form></dialog>
 </body></html>
