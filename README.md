@@ -2,7 +2,7 @@
 
 Turn a place into a contour poster or a rotatable relief print. The same elevation samples drive both views. Built with vanilla JavaScript and SVG, without API keys or a build step.
 
-![Mount Fuji in the contour editor](preview.png)
+![Lake Tahoe in the contour editor](preview.png)
 
 ## Start
 
@@ -16,11 +16,21 @@ Extract the ZIP and open **index.html** in a current browser. Mount Fuji works o
 4. Export editable SVG, a 3600 × 2400 PNG or use the browser print dialog for paper or PDF. For a borderless composition, turn off the caption. A small terrain credit remains.
 5. **Share** creates a URL on a hosted site or a settings code for local files. Paste either into Share on another copy of Atlas. A localhost URL only opens where the app is running. The settings include coordinates and the print title.
 
-![Mount Fuji in the relief editor](relief.png)
+![Lake Tahoe in the relief editor](relief.png)
+
+## Reading the print
+
+Choose **Tahoe** for a shoreline example. **Water texture** draws mapped water polygons as blue waves in the contour view and blue ripples across projected ridges in relief. Small streams or seasonal changes may be absent. Water color identifies coverage, not depth. If tiles fail, Atlas warns and draws elevation alone.
+
+**Elevation legend** shows the local range in meters, with higher elevations at the top. Each palette uses the same ramp for the bar and the land. Five ticks span the sampled area, including areas under water. Flat terrain has a single reference. Both switches are included in links and exports.
+
+Water comes from [OpenFreeMap](https://openfreemap.org/) via [OpenMapTiles](https://openmaptiles.org/), © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The offline Fuji shoreline is derived from tile 10/906/404 of the 20261227_080001_pt build. OpenFreeMap receives tile requests for other areas, even when the texture is hidden. The vector and elevation snapshots can differ in date and resolution.
 
 ## Inside Atlas
 
 - **geo.js** projects the requested center into Web Mercator, wraps at the date line and chooses a tile level based on ground width. It decodes Terrarium pixels as 256R + G + B/256 − 32768 meters and interpolates across tile edges onto a 301 × 201 grid.
+  Before interpolation, the display filter replaces an interior pixel with its neighborhood median when six or more of eight neighbors differ by over 600 meters in the same direction. This reduces isolated artifacts but can soften sharp peaks.
+- **water.js** decodes the polygon layer of vector tiles. **layers.js** uses the same boundaries for SVG wave fills and a raster mask for projected ridges.
 - **contour.js** traces equal-height lines with marching squares and stitches adjoining segments. The caption covers the outer strips of the grid. The range describes the full sampled area.
 - **relief.js** projects the grid into layered SVG ridgelines. Opaque fills hide more distant lines. Height is normalized per view, so prints from different locations use different vertical scales.
 - **studio.js** manages requests, the in-memory tile cache via geo.js, print styles and downloads. An outdated response cannot replace a newer selection.

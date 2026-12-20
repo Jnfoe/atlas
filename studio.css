@@ -96,3 +96,11 @@ main{display:block;min-height:0}section{width:min(100%,145vh);margin:auto;max-wi
 .radius{margin:6px 0 14px}
 #radius{width:90px;text-align:right;font:15px Consolas,monospace}
 @media print{.toolbar,aside,header,dialog{display:none!important}}
+.layers{border-top:1px solid var(--line);margin-top:20px;padding-top:8px}
+.layers label{min-height:36px;cursor:pointer}
+.layers input{width:21px;height:21px}
+#presets{gap:3px;flex-wrap:wrap}
+@media(max-height:830px) and (min-width:851px){
+aside{padding-block:10px}#ranges{margin:12px 0;padding-top:12px}
+.layers{margin-top:14px}#inks button{height:36px}
+}

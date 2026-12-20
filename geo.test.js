@@ -38,3 +38,16 @@ test("panning wraps east and north decreases Mercator y",()=>{
 test("missing tile rejects the whole print",async()=>{
   await assert.rejects(geo.sample(fuji,async()=>{throw Error("unavailable")}),/unavailable/);
 });
+
+test("isolated spikes are suppressed, coherent negative terrain and cliffs remain",()=>{
+  const data=new Float32Array(65536).fill(-800);
+  for(let y=0;y<256;y++) data.fill(1900,y*256,y*256+128);
+  data[62*256+85]=-4079;
+  data[61*256+85]=4231;
+  const out=geo.despike(data);
+  assert.equal(out[62*256+85],1900);
+  assert.equal(out[61*256+85],1900);
+  assert.equal(out[62*256+127],1900);
+  assert.equal(out[62*256+128],-800);
+  assert.equal(data[62*256+85],-4079);
+});

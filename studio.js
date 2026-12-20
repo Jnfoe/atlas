@@ -18,9 +18,10 @@ function mix(colors,t) {
 
 
 const initial={lat:35.3606,lon:138.7274,width:24,name:"Mount Fuji",palette:"Volcanic",
-  title:true,model:false,bands:40,weight:1.6,angle:32,gain:1};
+  title:true,water:true,legend:true,model:false,bands:40,weight:1.6,angle:32,gain:1};
 const places=[initial,{lat:37.7456,lon:-119.5936,name:"Yosemite Valley",width:32},
-  {lat:37.751,lon:14.9934,name:"Mount Etna",width:36}];
+  {lat:37.751,lon:14.9934,name:"Mount Etna",width:36},
+  {lat:39.09,lon:-120.04,name:"Lake Tahoe",width:66}];
 let view={...initial}, grid, epoch=0, lines, animation;
 const clean=text=>String(text).replace(/[<>&"'\u0000-\u001f]/g,"").slice(0,32);
 const coords=v=>Math.abs(v.lat).toFixed(4)+"°"+(v.lat<0?"S":"N")+"  "+
@@ -28,7 +29,7 @@ const coords=v=>Math.abs(v.lat).toFixed(4)+"°"+(v.lat<0?"S":"N")+"  "+
 const clampWidth=w=>Math.max(2,Math.min(200,Math.round(w)));
 const notify=text=>$("status").textContent=text;
 const ranges={bands:["Contours",8,64,1],weight:["Line weight",.5,4,.1],
-  angle:["Rotation",0,360,1],gain:["Vertical scale",0,2,.1]};
+  angle:["Rotation",0,360,1],gain:["Vertical scale",.1,2,.1]};
 
 function settings(str){
   const p=new URLSearchParams(str.split("#").pop());
@@ -37,12 +38,13 @@ function settings(str){
   for(const key of ["lat","lon","width",...Object.keys(ranges)]){
     if(!p.has(key)) continue;
     const n=Number(p.get(key)), spec=ranges[key];
+    if(key==="gain" && n===0 && p.get(key).trim()){ v.gain=.1; continue; }
     if(!Number.isFinite(n)||!p.get(key).trim()||spec&&(n<spec[1]||n>spec[2])) throw Error("Invalid setting");
     v[key]=spec?Math.round(n/spec[3])*spec[3]:n;
   }
   geo.frame(v);
   v.width=clampWidth(v.width);
-  v.title=p.get("title")!=="false";
+  for(const key of ["title","water","legend"]) v[key]=p.get(key)!=="false";
   v.model=p.get("model")==="true";
   v.name=clean(p.get("name")||"");
   if(Object.hasOwn(palettes,p.get("palette"))) v.palette=p.get("palette");
@@ -62,7 +64,7 @@ function controls(){
     };
   }
   $("name").value=view.name;
-  $("title").checked=view.title;
+  for(const key of ["title","water","legend"]) $(key).checked=view[key];
 }
 for(const [name,colors] of Object.entries(palettes)){
   const button=document.createElement("button");
@@ -81,17 +83,22 @@ function draw(){
   const [paper,...inks]=palettes[palette];
   const ink=["Blueprint","Minimal"].includes(palette)?"#152235":"#fff4dc";
   const label=clean(view.name).trim();
+  const water=view.water&&grid.shore?.visible;
+  const scale=view.legend ? .86 : 1;
   let art;
   if(model){
-    art=relief({heights,angle,gain,paper,inks});
+    art=relief({heights,angle,gain,paper,inks,wet:water?grid.shore.wet:null});
     art=title?art:'<g transform="translate(0 45)">'+art+'</g>';
   }else{
     if(lines?.length!==bands){
       lines=Array.from({length:bands},(_,i)=>contour(heights,low+(high-low)*(i+.5)/bands));
     }
-    art=lines.map((d,i)=>`<path stroke="${mix(inks,i/(bands-1))}" d="${d}"/>`).join("");
-    art=`<g transform="translate(0 ${title?-45:0})" fill="none" stroke-linejoin="round" stroke-width="${weight}">${art}</g>`;
+    art=lines.map((d,i)=>`<path stroke="${mix(inks,(i+.5)/bands)}" d="${d}"/>`).join("");
+    art=`<g transform="translate(0 ${title?(view.legend?-3:-45):0})" fill="none" stroke-linejoin="round" stroke-width="${weight}">${art}${water?grid.shore.markup:""}</g>`;
   }
+  const offset=title?255:300;
+  const legend=view.legend?heightKey({inks,ink,low,high,water,title,flat:high-low<.01}):"";
+  art=`<g transform="translate(0 ${title&&!model?0:offset*(1-scale)}) scale(${scale})"><svg width="900" height="600" overflow="hidden"><g id="moving">${art}</g></svg></g>`;
   const range=Math.round(low)+" to "+Math.round(high)+" m";
   const footer=title?`<rect y="510" width="900" height="90" fill="${paper}"/>
     <g fill="${ink}"><text x="25" y="562" font-family="Georgia,serif" font-size="${Math.min(39,660/Math.max(1,label.length))}">${label}</text>
@@ -99,9 +106,9 @@ function draw(){
     <text x="873" y="544">${coords(view)}</text><text x="873" y="567">${range}  /  ${width} km</text></g></g>`:"";
   $("print").innerHTML=`<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600" viewBox="0 0 900 600" role="img" aria-label="${label} ${model?"relief":"contours"}">
     <metadata>Mapzen Terrain Tiles. Attribution in credits.txt and https://github.com/tilezen/joerd/blob/master/docs/attribution.md</metadata>
-    <rect width="900" height="600" fill="${paper}"/>${art}${footer}
-    <rect x="0" y="580" width="260" height="20" fill="${paper}"/>
-    <text x="25" y="593" font-size="10" font-family="Arial,sans-serif" fill="${ink}">STRATA ATLAS  /  Mapzen · USGS &amp; contributors</text></svg>`;
+    <rect width="900" height="600" fill="${paper}"/>${waves}${art}${legend}${footer}
+    <rect x="0" y="580" width="505" height="20" fill="${paper}"/>
+    <text x="25" y="593" font-size="10" font-family="Arial,sans-serif" fill="${ink}">STRATA ATLAS  /  Mapzen · USGS &amp; contributors${water?" · OpenFreeMap / OpenMapTiles © OpenStreetMap contributors":""}</text></svg>`;
   $("radius").value=width/2;
   $("width").textContent=width+" km";
   $("plus").disabled=width<=2;
@@ -117,17 +124,27 @@ function draw(){
   $("hint").textContent=high-low<1?"Nearly flat area · Try zooming out":model?"Drag to rotate":"Drag to pan · Click to center";
   $("elevation").textContent=range;
 }
+async function fetchWater(next){
+  try{
+    if(next.lat===initial.lat && next.lon===initial.lon && next.width===initial.width && globalThis.fujiShore)
+      return shoreline(globalThis.fujiShore);
+    return shoreline(await waterPaths(next));
+  }catch{return null}
+}
 async function load(next,replace=false){
   const token=++epoch;
   $("results").replaceChildren();
   notify("Loading elevation…");
   try{
-    const data=await geo.sample(next);
+    const [data,shore]=await Promise.all([
+      geo.sample(next),fetchWater(next)
+    ]);
+    data.shore=shore;
     if(token!==epoch) return;
     grid=data; lines=null;
     view=replace?{...next}:{...view,...next};
     $("query").value=view.lat.toFixed(5)+", "+view.lon.toFixed(5);
-    controls(); draw(); notify("");
+    controls(); draw(); notify(shore?"":"Water unavailable. Showing elevation only.");
   }catch(error){
     if(token!==epoch) return;
     console.warn(error);
@@ -158,7 +175,7 @@ $("reset").onclick=()=>load(initial,true);
 [...$("presets").children].forEach((b,i)=>b.onclick=()=>{
   const {lat,lon,name,width}=places[i]; center(lat,lon,name,width);
 });
-$("title").onchange=()=>{view.title=$("title").checked;draw()};
+for(const key of ["title","legend","water"]) $(key).onchange=()=>{view[key]=$(key).checked;draw()};
 $("name").oninput=()=>{view.name=clean($("name").value);draw()};
 for(const mode of ["map","model"]) $(mode).onclick=()=>{
   view.model=mode==="model"; controls(); draw();
@@ -197,6 +214,7 @@ const surface=$("print");
 let drag;
 surface.onpointerdown=e=>{
   if(!grid||!e.isPrimary) return;
+  if(view.legend&&e.clientX-surface.getBoundingClientRect().left>surface.clientWidth*.86) return;
   surface.setPointerCapture(e.pointerId);
   drag={x:e.clientX,y:e.clientY,angle:view.angle};
 };
@@ -207,7 +225,10 @@ surface.onpointermove=e=>{
     view.angle=(Math.round(drag.angle+dx*360/surface.clientWidth)%360+360)%360;
     cancelAnimationFrame(animation);
     animation=requestAnimationFrame(draw);
-  }else surface.firstChild.style.transform="translate("+dx+"px,"+dy+"px)";
+  }else {
+    const k=900/surface.clientWidth/(view.legend ? .86 : 1);
+    $("moving").setAttribute("transform","translate("+dx*k+" "+dy*k+")");
+  }
 };
 surface.onpointercancel=()=>{drag=null;draw()};
 surface.onpointerup=e=>{
@@ -215,12 +236,13 @@ surface.onpointerup=e=>{
   const rect=surface.getBoundingClientRect(),dx=e.clientX-drag.x,dy=e.clientY-drag.y;
   drag=null;
   if(view.model) return;
-  surface.firstChild.style.transform="";
+  $("moving").removeAttribute("transform");
+  const scale=view.legend ? .86 : 1;
   if(Math.hypot(dx,dy)<5){
     const y=(e.clientY-rect.top)/rect.height;
     if(view.title&&y>.85) return;
-    pan((e.clientX-rect.left)/rect.width-.5,y-(view.title ? .425 : .5));
-  }else pan(-dx/rect.width,-dy/rect.height);
+    pan((e.clientX-rect.left)/rect.width/scale-.5,(y-(view.title ? .425 : .5))/scale);
+  }else pan(-dx/rect.width/scale,-dy/rect.height/scale);
 };
 surface.onkeydown=e=>{
   const delta={ArrowRight:[1,0],ArrowLeft:[-1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];

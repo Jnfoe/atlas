@@ -18,6 +18,25 @@
     return {...view, lon:wrap((x+dx*span)*360/n,360)-180,
       lat:Math.atan(Math.sinh(Math.PI*(1-2*(y+dy*span*2/3)/n)))/rad};
   }
+  // Reject isolated vertical excursions before interpolation spreads them.
+  function despike(values){
+    const result=values.slice();
+    const offsets=[-257,-256,-255,-1,1,255,256,257];
+    for(let y=1;y<255;y++) for(let x=1;x<255;x++){
+      const i=y*256+x,h=values[i];
+      let above=0,below=0;
+      for(const offset of offsets){
+        const delta=values[i+offset]-h;
+        if(delta>600) above++;
+        if(delta< -600) below++;
+      }
+      if(above>=6||below>=6){
+        const sorted=offsets.map(o=>values[i+o]).sort((a,b)=>a-b);
+        result[i]=(sorted[3]+sorted[4])/2;
+      }
+    }
+    return result;
+  }
   const cache = new Map();
   async function tile(key) {
     if (cache.has(key)) return cache.get(key);
@@ -38,8 +57,8 @@
       values[i]=decode(rgba[i*4],rgba[i*4+1],rgba[i*4+2]);
     }
     if(cache.size>=40) cache.delete(cache.keys().next().value);
-    cache.set(key,values);
-    return values;
+    cache.set(key,despike(values));
+    return cache.get(key);
   }
   async function sample(view,load=tile) {
     const {x,y,n,z,span}=frame(view);
@@ -68,5 +87,5 @@
     if(!Number.isFinite(low+high)) throw Error("Missing samples");
     return {heights,low,high};
   }
-  globalThis.geo={decode,frame,move,sample};
+  globalThis.geo={despike,decode,frame,move,sample};
 })();

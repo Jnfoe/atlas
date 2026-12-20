@@ -7,9 +7,11 @@
 <title>Strata Atlas — Terrain prints</title>
 <link rel="stylesheet" href="studio.css">
 <script defer src="fuji.js"></script>
-<script defer src="geo.js"></script>
+<script defer src="geo.js?v=2"></script>
 <script defer src="contour.js"></script>
 <script defer src="relief.js"></script>
+<script defer src="fuji-water.js"></script><script defer src="water.js"></script>
+<script defer src="layers.js"></script>
 <script defer src="studio.js"></script>
 </head>
 <body>
@@ -27,14 +29,14 @@
 </div>
 <div id="print" tabindex="0" aria-label="Terrain. Use arrow keys to pan, or left and right to rotate relief."></div>
 <div class="row meta"><span id="hint"></span><span id="elevation"></span></div>
-<div class="credits">Terrain © <a href="credits.txt" target="_blank">Mapzen &amp; contributors</a> · Search by Photon © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap contributors</a></div>
+<div class="credits">Terrain © <a href="credits.txt" target="_blank">Mapzen &amp; contributors</a> · Water by <a href="https://openfreemap.org/" target="_blank">OpenFreeMap</a> / <a href="https://openmaptiles.org/" target="_blank">OpenMapTiles</a> · Search by Photon © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap contributors</a></div>
 </section>
 <aside>
 <div class="row"><h2>Location</h2><button id="reset">Reset</button></div>
 <label for="query" class="explain">Search a place or enter latitude, longitude</label>
 <form><input id="query" type="search" aria-label="Place or latitude, longitude" placeholder="Place or latitude, longitude" required maxlength="140"><button class="solid" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 7 7"/></svg></button></form>
 <div id="results"></div>
-<div id="presets"><button>Fuji</button><button>Yosemite</button><button>Etna</button></div>
+<div id="presets"><button>Fuji</button><button>Yosemite</button><button>Etna</button><button>Tahoe</button></div>
 <div role="status" id="status"></div>
 <label class="row radius">Radius (km)<input type="number" id="radius" min="1" max="100" step="0.5" required></label>
 <label for="name">Print title</label>
@@ -42,7 +44,10 @@
 <div id="ranges"></div>
 <div class="row"><h2>Palette</h2><span id="palette"></span></div>
 <div id="inks"></div>
-<label class="row toggle">Print caption<input type="checkbox" id="title"></label>
+<div class="layers">
+<label class="row">Water texture<input type="checkbox" id="water"></label>
+<label class="row">Elevation legend<input type="checkbox" id="legend"></label>
+<label class="row">Print caption<input type="checkbox" id="title"></label></div>
 </aside>
 </main>
 <dialog id="downloads" aria-labelledby="heading">

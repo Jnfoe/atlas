@@ -11,7 +11,7 @@
       + v * ((1-u) * grid[p+301] + u * grid[p+302]);
   }
 
-  globalThis.relief = function relief({heights, angle = 0, gain = 1, paper, inks}) {
+  globalThis.relief = function relief({heights, angle = 0, gain = 1, paper, inks, wet}) {
     if (heights.length !== 301 * 201 || !Number.isFinite(angle) || !Number.isFinite(gain))
       throw new RangeError("Expected a 301 × 201 grid and finite viewing parameters.");
     if (inks.length !== 4 || ![paper, ...inks].every(c => /^#(?:[a-f\d]{3}|[a-f\d]{6})$/i.test(c)))
@@ -54,7 +54,7 @@
         const x = left + (right - left) * i / n;
         const h = sample(heights, 150 + c*x + s*depth, 100 - s*x + c*depth);
         const y = baseline - rise * (h - low) / (high - low || 1);
-        points.push([x,y]);
+        points.push([x,y,wet && wet(150+c*x+s*depth,100-s*x+c*depth)]);
         top = Math.min(top, y);
       }
       bottom = Math.max(bottom, baseline);
@@ -78,6 +78,15 @@
       }
       paths.push(`<path fill="${paper}" d="${line}L${X(points.at(-1)[0])} ${floor}L${X(points[0][0])} ${floor}Z"/>`,
         `<path fill="none" stroke="${stroke}" d="${line}"/>`);
+      if(wet){
+        let d="", active=false;
+        for(const [x,y,water] of points){
+          if(water) d+=(active?"L":"M")+X(x)+" "+Y(y);
+          active=water;
+        }
+        if(d) paths.push(`<path fill="none" stroke="#126693" stroke-width="6" d="${d}"/>
+          <path fill="none" stroke="#7cdcf6" stroke-dasharray="5 5" stroke-dashoffset="${i%2*5}" d="${d}"/>`);
+      }
     });
     return `<defs>${gradients.join("")}</defs><g stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round">${paths.join("")}</g>`;
   };
