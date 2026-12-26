@@ -104,3 +104,23 @@ main{display:block;min-height:0}section{width:min(100%,145vh);margin:auto;max-wi
 aside{padding-block:10px}#ranges{margin:12px 0;padding-top:12px}
 .layers{margin-top:14px}#inks button{height:36px}
 }
+.textures{margin-top:16px;border-top:1px solid #c6c7c0;padding-top:12px}
+.textures h2{font-size:17px}
+#finish{font:inherit;font-size:14px;color:inherit;background:#fafaf7;border:1px solid #bdbfb7;border-radius:6px;min-height:36px;padding:0 8px;cursor:pointer}
+#swatches:not([hidden]){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}
+#swatches label{display:flex;align-items:center;gap:8px;background:#fafaf7;border:1px solid #cbccc4;padding:7px;border-radius:7px;font-size:14px;cursor:pointer}
+#swatches label:has(input:not(:checked)){background:transparent}
+#swatches input{margin-left:auto;width:18px;height:18px;flex:none}
+#coverage{font-size:13px;color:#52554e;margin-top:9px;line-height:1.4}
+@media screen and (min-width:851px){
+section{width:min(90%,max(540px,(100svh - 400px)*1.5));margin:20px auto}
+}
+@media screen and (max-width:1100px) and (min-width:851px){
+section{width:92%}#swatches:not([hidden]){grid-template-columns:repeat(2,1fr)}
+}
+@media(max-width:625px){
+#swatches:not([hidden]){grid-template-columns:repeat(2,1fr)}
+.textures .row{flex-wrap:wrap;gap:6px}
+#finish{max-width:55%}
+}
+@media print{.textures{display:none}}

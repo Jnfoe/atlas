@@ -1,4 +1,4 @@
-/* OpenFreeMap polygon water projected into the same 900 × 600 frame as the DEM.
+/* OpenFreeMap water and surface polygons in the same 900 × 600 frame as the DEM.
    The caller clips buffered coordinates to the returned tile rectangles. */
 (() => {
   "use strict";
@@ -54,6 +54,29 @@
     }
   }
 
+  // Keys and values are local to each MVT layer. Keep raw strings out of SVG.
+  function surface(tags, keys, values) {
+    let kind, detail;
+    for (const bytes of tags) {
+      const reader = new Reader(bytes);
+      while (reader.pos < bytes.length) {
+        const key = reader.uint(), value = reader.uint();
+        check(key < keys.length && value < values.length);
+        if (keys[key] === "class") kind = values[value];
+        if (keys[key] === "subclass") detail = values[value];
+      }
+    }
+    const matches = (...names) => names.includes(kind) || names.includes(detail);
+    if (matches("beach", "park", "golf_course")) return;
+    if (matches("wood", "forest")) return "forest";
+    if (matches("farmland", "meadow", "crop", "crops", "orchard", "vineyard")) return "fields";
+    if (matches("sand", "dune", "dunes", "desert")) return "desert";
+    if (matches("tundra")) return "tundra";
+    // This is a styling proxy, not a biome survey. Resolve at projection time
+    // because views on either side of 60° can share the same cached tile.
+    if (["heath", "scrub", "grass", "grassland"].includes(detail || kind)) return "polar";
+  }
+
   function decode(bytes) {
     check(bytes.length <= 8 * 1024 * 1024);
     const rings = [];
@@ -61,21 +84,34 @@
     new Reader(bytes).fields((tag, layer) => {
       if (tag !== 3) return;
       let name, extent = 4096;
-      const features = [];
+      const features = [], keys = [], raw = [];
       new Reader(layer).fields((id, value) => {
         if (id === 1) name = decoder.decode(value);
         if (id === 2) features.push(value);
+        if (id === 3) keys.push(decoder.decode(value));
+        if (id === 4) raw.push(value);
         if (id === 5) extent = value;
       });
-      if (name !== "water") return;
+      if (!["water", "landcover", "landuse"].includes(name)) return;
       check(Number.isInteger(extent) && extent > 0);
+      const values = name === "water" ? [] : raw.map(bytes => {
+        let text;
+        new Reader(bytes).fields((id, value) => {
+          if (id === 1) text = decoder.decode(value);
+        });
+        return text;
+      });
       for (const feature of features) {
         let type, geometry;
+        const tags = [];
         new Reader(feature).fields((id, value) => {
+          if (id === 2) tags.push(value);
           if (id === 3) type = value;
           if (id === 4) geometry = value;
         });
         if (type !== 3) continue;
+        const group = name === "water" ? "water" : surface(tags, keys, values);
+        if (!group) continue;
         check(geometry?.length);
         const reader = new Reader(geometry);
         let x = 0, y = 0;
@@ -94,7 +130,7 @@
             ring.push(x / extent, y / extent);
           }
           check(reader.uint() === 15);
-          rings.push(ring);
+          rings.push({group, ring});
         }
       }
     });
@@ -117,7 +153,7 @@
     return url;
   }
 
-  async function tile(url, x, y, width) {
+  async function tile(url, x, y, width, latitude) {
     let rings = cache.get(url);
     if (!rings) {
       const bytes = new Uint8Array(await (await request(url)).arrayBuffer());
@@ -125,15 +161,20 @@
       if (cache.size >= 16) cache.delete(cache.keys().next().value);
       cache.set(url, rings);
     }
-    let d = "";
-    for (const ring of rings) {
+    const cover = {forest: "", fields: "", desert: "", tundra: ""};
+    let water = "";
+    for (const {group, ring} of rings) {
+      if (group === "polar" && Math.abs(latitude) < 60) continue;
+      let d = "";
       for (let i = 0; i < ring.length; i += 2) {
         d += (i ? "L" : "M") + (x + ring[i] * width).toFixed(2) +
           " " + (y + ring[i + 1] * width).toFixed(2);
       }
       d += "Z";
+      if (group === "water") water += d;
+      else cover[group === "polar" ? "tundra" : group] += d;
     }
-    return {d, x, y, width, height: width};
+    return {d: water, x, y, width, height: width, cover};
   }
 
   globalThis.waterPaths = async view => {
@@ -146,7 +187,7 @@
       for (let i = Math.floor(left); i < x + span / 2; i++) {
         const col = ((i % n) + n) % n;
         const url = pattern.replace("{z}", z).replace("{x}", col).replace("{y}", j);
-        jobs.push(tile(url, (i - left) * width, (j - top) * width, width));
+        jobs.push(tile(url, (i - left) * width, (j - top) * width, width, view.lat));
       }
     }
     return Promise.all(jobs);

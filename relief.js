@@ -11,7 +11,7 @@
       + v * ((1-u) * grid[p+301] + u * grid[p+302]);
   }
 
-  globalThis.relief = function relief({heights, angle = 0, gain = 1, paper, inks, wet}) {
+  globalThis.relief = function relief({heights, angle = 0, gain = 1, paper, inks, wet, cover}) {
     if (heights.length !== 301 * 201 || !Number.isFinite(angle) || !Number.isFinite(gain))
       throw new RangeError("Expected a 301 × 201 grid and finite viewing parameters.");
     if (inks.length !== 4 || ![paper, ...inks].every(c => /^#(?:[a-f\d]{3}|[a-f\d]{6})$/i.test(c)))
@@ -54,7 +54,8 @@
         const x = left + (right - left) * i / n;
         const h = sample(heights, 150 + c*x + s*depth, 100 - s*x + c*depth);
         const y = baseline - rise * (h - low) / (high - low || 1);
-        points.push([x,y,wet && wet(150+c*x+s*depth,100-s*x+c*depth)]);
+        const u=150+c*x+s*depth, v=100-s*x+c*depth;
+        points.push([x,y,wet && wet(u,v),cover && cover(u,v)]);
         top = Math.min(top, y);
       }
       bottom = Math.max(bottom, baseline);
@@ -76,8 +77,17 @@
         gradients.push(`<linearGradient id="ridge-${i}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${floor}" y2="${Y(baseline - rise)}">${stops}</linearGradient>`);
         stroke = `url(#ridge-${i})`;
       }
-      paths.push(`<path fill="${paper}" d="${line}L${X(points.at(-1)[0])} ${floor}L${X(points[0][0])} ${floor}Z"/>`,
-        `<path fill="none" stroke="${stroke}" d="${line}"/>`);
+      paths.push(`<path fill="${paper}" d="${line}L${X(points.at(-1)[0])} ${floor}L${X(points[0][0])} ${floor}Z"/>`);
+      if(cover){
+        const runs=new Map();
+        let last;
+        for(const [x,y,,key] of points){
+          if(key) runs.set(key,(runs.get(key)||"")+(last===key?"L":"M")+X(x)+" "+Y(y));
+          last=key;
+        }
+        for(const [key,d] of runs) paths.push(`<path fill="none" stroke="url(#tex-${key})" stroke-opacity=".8" stroke-width="5" d="${d}"/>`);
+      }
+      paths.push(`<path fill="none" stroke="${stroke}" d="${line}"/>`);
       if(wet){
         let d="", active=false;
         for(const [x,y,water] of points){

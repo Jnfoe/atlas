@@ -18,6 +18,7 @@ function mix(colors,t) {
 
 
 const initial={lat:35.3606,lon:138.7274,width:24,name:"Mount Fuji",palette:"Volcanic",
+  finish:"mapped",forest:true,fields:true,desert:true,tundra:true,
   title:true,water:true,legend:true,model:false,bands:40,weight:1.6,angle:32,gain:1};
 const places=[initial,{lat:37.7456,lon:-119.5936,name:"Yosemite Valley",width:32},
   {lat:37.751,lon:14.9934,name:"Mount Etna",width:36},
@@ -44,11 +45,30 @@ function settings(str){
   }
   geo.frame(v);
   v.width=clampWidth(v.width);
-  for(const key of ["title","water","legend"]) v[key]=p.get(key)!=="false";
+  for(const key of ["title","water","legend",...types]) v[key]=p.get(key)!=="false";
+  if([...types,"none"].includes(p.get("finish"))) v.finish=p.get("finish");
   v.model=p.get("model")==="true";
   v.name=clean(p.get("name")||"");
   if(Object.hasOwn(palettes,p.get("palette"))) v.palette=p.get("palette");
   return v;
+}
+for(const key of types){
+  const {label}=surfaces[key];
+  $("swatches").insertAdjacentHTML("beforeend",
+    `<label><svg width="36" height="32" aria-hidden="true"><defs>${pattern(key,"sample-"+key)}</defs>
+    <rect width="36" height="32" rx="4" fill="url(#tex-sample-${key})"/></svg>
+    ${label}<input type="checkbox" id="${key}"></label>`);
+}
+$("finish").onchange=()=>{view.finish=$("finish").value; draw()};
+function textureControls(){
+  $("finish").value=view.finish;
+  const mapped=view.finish==="mapped";
+  $("swatches").hidden=!mapped;
+  const names=types.filter(k=>grid.shore?.land?.present.has(k)).map(k=>surfaces[k].label);
+  $("coverage").textContent=mapped?
+    (grid.shore?(names.length?"Mapped here · "+names.join(", ")+".":"No mapped surfaces here. Try a closer zoom or an all-land style."):"Map coverage unavailable.")+
+    " Desert and tundra are estimates.":
+    view.finish==="none"?"Land textures hidden.":grid.shore?"Decorative fill across the print, excluding mapped water.":"Decorative fill across the print. Water data unavailable.";
 }
 function controls(){
   $("ranges").replaceChildren();
@@ -64,7 +84,7 @@ function controls(){
     };
   }
   $("name").value=view.name;
-  for(const key of ["title","water","legend"]) $(key).checked=view[key];
+  for(const key of ["title","water","legend",...types]) $(key).checked=view[key];
 }
 for(const [name,colors] of Object.entries(palettes)){
   const button=document.createElement("button");
@@ -83,18 +103,20 @@ function draw(){
   const [paper,...inks]=palettes[palette];
   const ink=["Blueprint","Minimal"].includes(palette)?"#152235":"#fff4dc";
   const label=clean(view.name).trim();
+  textureControls();
+  const texture=textureLayer(view,grid.shore);
   const water=view.water&&grid.shore?.visible;
   const scale=view.legend ? .86 : 1;
   let art;
   if(model){
-    art=relief({heights,angle,gain,paper,inks,wet:water?grid.shore.wet:null});
+    art=relief({heights,angle,gain,paper,inks,cover:texture.at,wet:water?grid.shore.wet:null});
     art=title?art:'<g transform="translate(0 45)">'+art+'</g>';
   }else{
     if(lines?.length!==bands){
       lines=Array.from({length:bands},(_,i)=>contour(heights,low+(high-low)*(i+.5)/bands));
     }
     art=lines.map((d,i)=>`<path stroke="${mix(inks,(i+.5)/bands)}" d="${d}"/>`).join("");
-    art=`<g transform="translate(0 ${title?(view.legend?-3:-45):0})" fill="none" stroke-linejoin="round" stroke-width="${weight}">${art}${water?grid.shore.markup:""}</g>`;
+    art=`<g transform="translate(0 ${title?(view.legend?-3:-45):0})" fill="none" stroke-linejoin="round" stroke-width="${weight}">${texture.art}${art}${water?grid.shore.markup:""}</g>`;
   }
   const offset=title?255:300;
   const legend=view.legend?heightKey({inks,ink,low,high,water,title,flat:high-low<.01}):"";
@@ -106,9 +128,9 @@ function draw(){
     <text x="873" y="544">${coords(view)}</text><text x="873" y="567">${range}  /  ${width} km</text></g></g>`:"";
   $("print").innerHTML=`<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600" viewBox="0 0 900 600" role="img" aria-label="${label} ${model?"relief":"contours"}">
     <metadata>Mapzen Terrain Tiles. Attribution in credits.txt and https://github.com/tilezen/joerd/blob/master/docs/attribution.md</metadata>
-    <rect width="900" height="600" fill="${paper}"/>${waves}${art}${legend}${footer}
+    <rect width="900" height="600" fill="${paper}"/>${waves}${texture.defs}${art}${legend}${footer}
     <rect x="0" y="580" width="505" height="20" fill="${paper}"/>
-    <text x="25" y="593" font-size="10" font-family="Arial,sans-serif" fill="${ink}">STRATA ATLAS  /  Mapzen · USGS &amp; contributors${water?" · OpenFreeMap / OpenMapTiles © OpenStreetMap contributors":""}</text></svg>`;
+    <text x="25" y="593" font-size="10" font-family="Arial,sans-serif" fill="${ink}">STRATA ATLAS  /  Mapzen · USGS &amp; contributors${water||texture.at?" · OpenFreeMap / OpenMapTiles © OpenStreetMap contributors":""}</text></svg>`;
   $("radius").value=width/2;
   $("width").textContent=width+" km";
   $("plus").disabled=width<=2;
@@ -124,11 +146,16 @@ function draw(){
   $("hint").textContent=high-low<1?"Nearly flat area · Try zooming out":model?"Drag to rotate":"Drag to pan · Click to center";
   $("elevation").textContent=range;
 }
+function withLand(tiles){
+  const shore=shoreline(tiles);
+  shore.land=landCover(tiles);
+  return shore;
+}
 async function fetchWater(next){
   try{
     if(next.lat===initial.lat && next.lon===initial.lon && next.width===initial.width && globalThis.fujiShore)
-      return shoreline(globalThis.fujiShore);
-    return shoreline(await waterPaths(next));
+      return withLand(globalThis.fujiShore);
+    return withLand(await waterPaths(next));
   }catch{return null}
 }
 async function load(next,replace=false){
@@ -144,7 +171,7 @@ async function load(next,replace=false){
     grid=data; lines=null;
     view=replace?{...next}:{...view,...next};
     $("query").value=view.lat.toFixed(5)+", "+view.lon.toFixed(5);
-    controls(); draw(); notify(shore?"":"Water unavailable. Showing elevation only.");
+    controls(); draw(); notify(shore?"":"Map layers unavailable. Water boundaries are missing.");
   }catch(error){
     if(token!==epoch) return;
     console.warn(error);
@@ -175,7 +202,7 @@ $("reset").onclick=()=>load(initial,true);
 [...$("presets").children].forEach((b,i)=>b.onclick=()=>{
   const {lat,lon,name,width}=places[i]; center(lat,lon,name,width);
 });
-for(const key of ["title","legend","water"]) $(key).onchange=()=>{view[key]=$(key).checked;draw()};
+for(const key of ["title","legend","water",...types]) $(key).onchange=()=>{view[key]=$(key).checked;draw()};
 $("name").oninput=()=>{view.name=clean($("name").value);draw()};
 for(const mode of ["map","model"]) $(mode).onclick=()=>{
   view.model=mode==="model"; controls(); draw();

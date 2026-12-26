@@ -5,14 +5,15 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 38 36%22%3E%3Cpath fill=%22none%22 stroke=%22%23d94c25%22 stroke-width=%223%22 d=%22M2 13 19 4 36 13 19 22Z M2 19 19 28 36 19 M2 25 19 34 36 25%22/%3E%3C/svg%3E">
 <title>Strata Atlas — Terrain prints</title>
-<link rel="stylesheet" href="studio.css">
+<link rel="stylesheet" href="studio.css?v=3">
 <script defer src="fuji.js"></script>
 <script defer src="geo.js?v=2"></script>
 <script defer src="contour.js"></script>
-<script defer src="relief.js"></script>
-<script defer src="fuji-water.js"></script><script defer src="water.js"></script>
+<script defer src="relief.js?v=3"></script>
+<script defer src="fuji-water.js?v=3"></script><script defer src="water.js?v=3"></script>
 <script defer src="layers.js"></script>
-<script defer src="studio.js"></script>
+<script defer src="surfaces.js"></script>
+<script defer src="studio.js?v=3"></script>
 </head>
 <body>
 <header>
@@ -29,7 +30,20 @@
 </div>
 <div id="print" tabindex="0" aria-label="Terrain. Use arrow keys to pan, or left and right to rotate relief."></div>
 <div class="row meta"><span id="hint"></span><span id="elevation"></span></div>
-<div class="credits">Terrain © <a href="credits.txt" target="_blank">Mapzen &amp; contributors</a> · Water by <a href="https://openfreemap.org/" target="_blank">OpenFreeMap</a> / <a href="https://openmaptiles.org/" target="_blank">OpenMapTiles</a> · Search by Photon © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap contributors</a></div>
+<div class="textures">
+<div class="row"><h2>Surface textures</h2>
+<select id="finish" aria-label="Texture placement">
+<option value="mapped">Mapped areas</option>
+<option value="forest">Forest on all land</option>
+<option value="fields">Fields on all land</option>
+<option value="desert">Desert on all land</option>
+<option value="tundra">Tundra on all land</option>
+<option value="none">No land texture</option>
+</select></div>
+<div id="swatches"></div>
+<div id="coverage" role="status"></div>
+</div>
+<div class="credits">Terrain © <a href="credits.txt" target="_blank">Mapzen &amp; contributors</a> · Map data by <a href="https://openfreemap.org/" target="_blank">OpenFreeMap</a> / <a href="https://openmaptiles.org/" target="_blank">OpenMapTiles</a> · Search by Photon © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap contributors</a></div>
 </section>
 <aside>
 <div class="row"><h2>Location</h2><button id="reset">Reset</button></div>

@@ -2,7 +2,7 @@
 
 Turn a place into a contour poster or a rotatable relief print. The same elevation samples drive both views. Built with vanilla JavaScript and SVG, without API keys or a build step.
 
-![Lake Tahoe in the contour editor](preview.png)
+![Mount Fuji with mapped forest](preview.png)
 
 ## Start
 
@@ -16,7 +16,22 @@ Extract the ZIP and open **index.html** in a current browser. Mount Fuji works o
 4. Export editable SVG, a 3600 × 2400 PNG or use the browser print dialog for paper or PDF. For a borderless composition, turn off the caption. A small terrain credit remains.
 5. **Share** creates a URL on a hosted site or a settings code for local files. Paste either into Share on another copy of Atlas. A localhost URL only opens where the app is running. The settings include coordinates and the print title.
 
-![Lake Tahoe in the relief editor](relief.png)
+![Mount Fuji with mapped forest in relief](relief.png)
+
+## Surface textures
+
+Select **Mapped areas** under the print and check the textures to show. The list below the switches identifies classes found in the current view. A switch has no visible effect where its class is missing. Try **Fuji** to see forest offline. Zooming can change the detail supplied by the map.
+
+| Switch | Motif | How Atlas chooses areas |
+| --- | --- | --- |
+| Forest | Green conifers | Wood and forest polygons |
+| Fields | Gold crop rows | Farmland, meadow, crops, orchards and vineyards |
+| Desert | Ochre dunes | Sand, dune or desert polygons, excluding tagged beaches |
+| Tundra | Violet sprigs | Tagged tundra, plus heath, scrub and grassland when the view center is at least 60° north or south |
+
+Desert and tundra are visual approximations. Sand also exists outside deserts, and polar vegetation does not always indicate tundra. The motifs do not identify specific tree species or crops.
+
+Choose an **on all land** style to decorate the whole print except mapped water. If map data fails, manual fills cover the entire image. **No land texture** removes all four. Returning to mapped areas restores the individual switches. Shared settings preserve the mode and switches. SVG and PNG exports include the rendered textures.
 
 ## Reading the print
 
@@ -24,13 +39,13 @@ Choose **Tahoe** for a shoreline example. **Water texture** draws mapped water p
 
 **Elevation legend** shows the local range in meters, with higher elevations at the top. Each palette uses the same ramp for the bar and the land. Five ticks span the sampled area, including areas under water. Flat terrain has a single reference. Both switches are included in links and exports.
 
-Water comes from [OpenFreeMap](https://openfreemap.org/) via [OpenMapTiles](https://openmaptiles.org/), © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The offline Fuji shoreline is derived from tile 10/906/404 of the 20261227_080001_pt build. OpenFreeMap receives tile requests for other areas, even when the texture is hidden. The vector and elevation snapshots can differ in date and resolution.
+Water comes from [OpenFreeMap](https://openfreemap.org/) via [OpenMapTiles](https://openmaptiles.org/), © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The offline Fuji shoreline and land cover are derived from tile 10/906/404 of the 20261227_080001_pt build. OpenFreeMap receives tile requests for other areas, even when the texture is hidden. The vector and elevation snapshots can differ in date and resolution.
 
 ## Inside Atlas
 
 - **geo.js** projects the requested center into Web Mercator, wraps at the date line and chooses a tile level based on ground width. It decodes Terrarium pixels as 256R + G + B/256 − 32768 meters and interpolates across tile edges onto a 301 × 201 grid.
   Before interpolation, the display filter replaces an interior pixel with its neighborhood median when six or more of eight neighbors differ by over 600 meters in the same direction. This reduces isolated artifacts but can soften sharp peaks.
-- **water.js** decodes the polygon layer of vector tiles. **layers.js** uses the same boundaries for SVG wave fills and a raster mask for projected ridges.
+- **water.js** decodes water, landcover and landuse polygons from the same vector tiles. **surfaces.js** creates reusable SVG motifs and an indexed mask for relief. **layers.js** uses the same boundaries for SVG wave fills and a raster mask for projected ridges.
 - **contour.js** traces equal-height lines with marching squares and stitches adjoining segments. The caption covers the outer strips of the grid. The range describes the full sampled area.
 - **relief.js** projects the grid into layered SVG ridgelines. Opaque fills hide more distant lines. Height is normalized per view, so prints from different locations use different vertical scales.
 - **studio.js** manages requests, the in-memory tile cache via geo.js, print styles and downloads. An outdated response cannot replace a newer selection.
