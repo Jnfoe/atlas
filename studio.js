@@ -130,7 +130,7 @@ function draw(){
     <metadata>Mapzen Terrain Tiles. Attribution in credits.txt and https://github.com/tilezen/joerd/blob/master/docs/attribution.md</metadata>
     <rect width="900" height="600" fill="${paper}"/>${waves}${texture.defs}${art}${legend}${footer}
     <rect x="0" y="580" width="505" height="20" fill="${paper}"/>
-    <text x="25" y="593" font-size="10" font-family="Arial,sans-serif" fill="${ink}">STRATA ATLAS  /  Mapzen · USGS &amp; contributors${water||texture.at?" · OpenFreeMap / OpenMapTiles © OpenStreetMap contributors":""}</text></svg>`;
+    <text x="25" y="593" font-size="10" font-family="Arial,sans-serif" fill="${ink}">ATLAS  /  Mapzen · USGS &amp; contributors${water||texture.at?" · OpenFreeMap / OpenMapTiles © OpenStreetMap contributors":""}</text></svg>`;
   $("radius").value=width/2;
   $("width").textContent=width+" km";
   $("plus").disabled=width<=2;

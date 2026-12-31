@@ -1,4 +1,4 @@
-# Strata Atlas
+# Atlas
 
 Turn a place into a contour poster or a rotatable relief print. The same elevation samples drive both views. Built with vanilla JavaScript and SVG, without API keys or a build step.
 
