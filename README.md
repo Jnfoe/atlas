@@ -61,3 +61,7 @@ Submitted text searches go to [Photon](https://photon.komoot.io/) using [© Open
 ## Development
 
 Run **node --test** with Node.js 22 or later. The offline suite covers decoding, alignment, wrapping, missing data, projection and occlusion. For browser checks, search Chamonix, zoom, rotate, download both formats and reopen a shared URL. To publish as a static site, serve the repository root with relative asset paths intact.
+
+### Map details
+
+In **Contours** view, switch on roads, buildings, and place labels independently. These features come from OpenFreeMap vector tiles. Building footprints appear only where the source supplies them at the selected zoom. Labels are selected from named places and points of interest. The three switches are saved in shared settings and in exports. Map details are disabled in 3D relief, where a flat map overlay would misplace them.

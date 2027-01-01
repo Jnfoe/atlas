@@ -13,7 +13,8 @@
 <script defer src="fuji-water.js?v=3"></script><script defer src="water.js?v=3"></script>
 <script defer src="layers.js"></script>
 <script defer src="surfaces.js"></script>
-<script defer src="studio.js?v=3"></script>
+<script defer src="mapfeatures.js"></script>
+<script defer src="studio.js?v=5"></script>
 </head>
 <body>
 <header>
@@ -31,6 +32,10 @@
 <div id="print" tabindex="0" aria-label="Terrain. Use arrow keys to pan, or left and right to rotate relief."></div>
 <div class="row meta"><span id="hint"></span><span id="elevation"></span></div>
 <div class="textures">
+<div class="row"><h2>Map details</h2></div>
+<label class="row">Roads<input type="checkbox" id="roads"></label>
+<label class="row">Buildings<input type="checkbox" id="buildings"></label>
+<label class="row">Place labels<input type="checkbox" id="labels"></label><p id="map-note"></p>
 <div class="row"><h2>Surface textures</h2>
 <select id="finish" aria-label="Texture placement">
 <option value="mapped">Mapped areas</option>
@@ -50,7 +55,7 @@
 <label for="query" class="explain">Search a place or enter latitude, longitude</label>
 <form><input id="query" type="search" aria-label="Place or latitude, longitude" placeholder="Place or latitude, longitude" required maxlength="140"><button class="solid" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 7 7"/></svg></button></form>
 <div id="results"></div>
-<div id="presets"><button>Fuji</button><button>Yosemite</button><button>Etna</button><button>Tahoe</button></div>
+<div id="presets"><button>Fuji</button><button>Yosemite</button><button>Etna</button><button>Tahoe</button><button>Paris</button></div>
 <div role="status" id="status"></div>
 <label class="row radius">Radius (km)<input type="number" id="radius" min="1" max="100" step="0.5" required></label>
 <label for="name">Print title</label>

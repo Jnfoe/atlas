@@ -19,10 +19,11 @@ function mix(colors,t) {
 
 const initial={lat:35.3606,lon:138.7274,width:24,name:"Mount Fuji",palette:"Volcanic",
   finish:"mapped",forest:true,fields:true,desert:true,tundra:true,
-  title:true,water:true,legend:true,model:false,bands:40,weight:1.6,angle:32,gain:1};
+  title:true,water:true,legend:true,roads:true,buildings:true,labels:true,model:false,bands:40,weight:1.6,angle:32,gain:1};
 const places=[initial,{lat:37.7456,lon:-119.5936,name:"Yosemite Valley",width:32},
   {lat:37.751,lon:14.9934,name:"Mount Etna",width:36},
-  {lat:39.09,lon:-120.04,name:"Lake Tahoe",width:66}];
+  {lat:39.09,lon:-120.04,name:"Lake Tahoe",width:66},
+  {lat:48.8566,lon:2.3522,name:"Paris",width:2}];
 let view={...initial}, grid, epoch=0, lines, animation;
 const clean=text=>String(text).replace(/[<>&"'\u0000-\u001f]/g,"").slice(0,32);
 const coords=v=>Math.abs(v.lat).toFixed(4)+"°"+(v.lat<0?"S":"N")+"  "+
@@ -45,7 +46,7 @@ function settings(str){
   }
   geo.frame(v);
   v.width=clampWidth(v.width);
-  for(const key of ["title","water","legend",...types]) v[key]=p.get(key)!=="false";
+  for(const key of ["title","water","legend","roads","buildings","labels",...types]) v[key]=p.get(key)!=="false";
   if([...types,"none"].includes(p.get("finish"))) v.finish=p.get("finish");
   v.model=p.get("model")==="true";
   v.name=clean(p.get("name")||"");
@@ -84,7 +85,7 @@ function controls(){
     };
   }
   $("name").value=view.name;
-  for(const key of ["title","water","legend",...types]) $(key).checked=view[key];
+  for(const key of ["title","water","legend","roads","buildings","labels",...types]) $(key).checked=view[key];
 }
 for(const [name,colors] of Object.entries(palettes)){
   const button=document.createElement("button");
@@ -96,6 +97,21 @@ for(const [name,colors] of Object.entries(palettes)){
 }
 
 
+function renderDetails(map,options,paper){
+  const light=["Blueprint","Minimal"].includes(options.palette);
+  const buildings=options.buildings&&map.buildings?
+    `<path id="building-footprints" d="${map.buildings}" fill="${light?"#538ba9":"#74b4d5"}" stroke="${paper}" stroke-width=".48" fill-opacity=".86"/>`:"";
+  const roads=options.roads&&map.roads?
+    `<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <defs><path id="road-lines" d="${map.roads}"/></defs>
+      <use href="#road-lines" stroke="#202934" stroke-width="3"/>
+      <use href="#road-lines" stroke="#fff4cc" stroke-width="1.6"/>
+    </g>`:"";
+  const labels=options.labels?map.labels.filter(({x,y,name})=>y>(options.title&&!options.legend?65:20)&&y<(options.title&&!options.legend?546:580)&&x+name.length*8<895)
+    .map(({x,y,name})=>`<text x="${x}" y="${y}">${name}</text>`).join(""):"";
+  return `<g id="map-details">${buildings}${roads}<g font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="600" paint-order="stroke" stroke="#101d27" stroke-width="4" fill="#fffbea">${labels}</g></g>`;
+}
+
 function draw(){
   if(!grid) return;
   const {heights,low,high}=grid;
@@ -104,10 +120,20 @@ function draw(){
   const ink=["Blueprint","Minimal"].includes(palette)?"#152235":"#fff4dc";
   const label=clean(view.name).trim();
   textureControls();
+  for(const key of ["roads","buildings","labels"]) $(key).disabled=view.model;
+  $("map-note").textContent=view.model?"Map details appear in Contours view.":"Details depend on map coverage and zoom.";
   const texture=textureLayer(view,grid.shore);
   const water=view.water&&grid.shore?.visible;
   const scale=view.legend ? .86 : 1;
   let art;
+  const map=grid.map||{roads:"",buildings:"",labels:[]};
+  if(!model){
+    if(!grid.map) $("map-note").textContent="Map details unavailable. Check your connection and retry.";
+    else if(view.buildings&&!map.buildings) $("map-note").textContent="No building footprints here. Try a 1 km radius in a city or select Paris.";
+    else if(view.roads&&!map.roads) $("map-note").textContent="No roads mapped at this scale.";
+    else $("map-note").textContent="Roads use cream lines with dark edges. Buildings are blue.";
+  }
+  const detail=renderDetails(map,view,paper);
   if(model){
     art=relief({heights,angle,gain,paper,inks,cover:texture.at,wet:water?grid.shore.wet:null});
     art=title?art:'<g transform="translate(0 45)">'+art+'</g>';
@@ -116,7 +142,7 @@ function draw(){
       lines=Array.from({length:bands},(_,i)=>contour(heights,low+(high-low)*(i+.5)/bands));
     }
     art=lines.map((d,i)=>`<path stroke="${mix(inks,(i+.5)/bands)}" d="${d}"/>`).join("");
-    art=`<g transform="translate(0 ${title?(view.legend?-3:-45):0})" fill="none" stroke-linejoin="round" stroke-width="${weight}">${texture.art}${art}${water?grid.shore.markup:""}</g>`;
+    art=`<g transform="translate(0 ${title?(view.legend?-3:-45):0})" fill="none" stroke-linejoin="round" stroke-width="${weight}">${texture.art}${art}${water?grid.shore.markup:""}${detail}</g>`;
   }
   const offset=title?255:300;
   const legend=view.legend?heightKey({inks,ink,low,high,water,title,flat:high-low<.01}):"";
@@ -130,7 +156,7 @@ function draw(){
     <metadata>Mapzen Terrain Tiles. Attribution in credits.txt and https://github.com/tilezen/joerd/blob/master/docs/attribution.md</metadata>
     <rect width="900" height="600" fill="${paper}"/>${waves}${texture.defs}${art}${legend}${footer}
     <rect x="0" y="580" width="505" height="20" fill="${paper}"/>
-    <text x="25" y="593" font-size="10" font-family="Arial,sans-serif" fill="${ink}">ATLAS  /  Mapzen · USGS &amp; contributors${water||texture.at?" · OpenFreeMap / OpenMapTiles © OpenStreetMap contributors":""}</text></svg>`;
+    <text x="25" y="593" font-size="10" font-family="Arial,sans-serif" fill="${ink}">ATLAS  /  Mapzen · USGS &amp; contributors${water||texture.at||(!model&&grid.map)?" · OpenFreeMap / OpenMapTiles © OpenStreetMap contributors":""}</text></svg>`;
   $("radius").value=width/2;
   $("width").textContent=width+" km";
   $("plus").disabled=width<=2;
@@ -163,10 +189,10 @@ async function load(next,replace=false){
   $("results").replaceChildren();
   notify("Loading elevation…");
   try{
-    const [data,shore]=await Promise.all([
-      geo.sample(next),fetchWater(next)
+    const [data,shore,map]=await Promise.all([
+      geo.sample(next),fetchWater(next),mapFeatures(next).catch(()=>null)
     ]);
-    data.shore=shore;
+    data.shore=shore;data.map=map;
     if(token!==epoch) return;
     grid=data; lines=null;
     view=replace?{...next}:{...view,...next};
@@ -202,7 +228,7 @@ $("reset").onclick=()=>load(initial,true);
 [...$("presets").children].forEach((b,i)=>b.onclick=()=>{
   const {lat,lon,name,width}=places[i]; center(lat,lon,name,width);
 });
-for(const key of ["title","legend","water",...types]) $(key).onchange=()=>{view[key]=$(key).checked;draw()};
+for(const key of ["title","legend","water","roads","buildings","labels",...types]) $(key).onchange=()=>{view[key]=$(key).checked;draw()};
 $("name").oninput=()=>{view.name=clean($("name").value);draw()};
 for(const mode of ["map","model"]) $(mode).onclick=()=>{
   view.model=mode==="model"; controls(); draw();

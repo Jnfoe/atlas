@@ -124,3 +124,4 @@ section{width:92%}#swatches:not([hidden]){grid-template-columns:repeat(2,1fr)}
 #finish{max-width:55%}
 }
 @media print{.textures{display:none}}
+#map-note{font-size:12px;color:#565954;margin:6px 0 14px}
