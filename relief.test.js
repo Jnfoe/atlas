@@ -71,3 +71,15 @@ test("malformed or missing terrain never becomes a print", () => {
   assert.throws(() => draw({angle:Infinity}), RangeError);
   assert.throws(() => draw({paper:"not a color"}), TypeError);
 });
+
+test("projected streets and building heights respond to 3D controls",()=>{
+  const blocks=[{points:[[420,290],[470,290],[470,330],[420,330]],base:0,height:20}];
+  const streets=[[[200,200],[600,325]]];
+  const scene={blocks,streets,width:2,urban:true};
+  const city=draw(scene);
+  assert.match(city,/data-layer="roads"/);
+  assert.match(city,/data-layer="buildings"/);
+  assert.notEqual(city,draw({...scene,towers:2}));
+  assert.doesNotMatch(draw({...scene,blocks:[]}),/data-layer="buildings"/);
+  assert.doesNotMatch(draw({...scene,streets:[]}),/data-layer="roads"/);
+});

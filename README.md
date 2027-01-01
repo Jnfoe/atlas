@@ -64,4 +64,8 @@ Run **node --test** with Node.js 22 or later. The offline suite covers decoding,
 
 ### Map details
 
-In **Contours** view, switch on roads, buildings, and place labels independently. These features come from OpenFreeMap vector tiles. Building footprints appear only where the source supplies them at the selected zoom. Labels are selected from named places and points of interest. The three switches are saved in shared settings and in exports. Map details are disabled in 3D relief, where a flat map overlay would misplace them.
+Select **Paris** and **3D relief** for a city example. Roads follow the elevation grid. Blue buildings use roof and base heights supplied by the map tiles, which may be estimates. Where height is missing or invalid, Atlas draws 9 meters above the base. Building footprints require close zoom and local map coverage.
+
+Drag to rotate. The **Building height** slider scales the structures from 0.5× to 4×. **Vertical scale** controls terrain exaggeration. The elevation key refers to the ground. The projection uses depth slices and exterior walls, so occlusion and courtyards are approximate. Place labels appear in Contours only.
+
+![Paris in 3D relief](city.png)

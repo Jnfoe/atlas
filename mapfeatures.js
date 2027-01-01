@@ -27,7 +27,11 @@
           const length = this.uint(), end = this.i + length;
           if (end > this.data.length) throw Error("Truncated vector tile field");
           callback(field, this.data.subarray(this.i, end)); this.i = end;
-        } else if (wire === 1 || wire === 5) this.i += wire === 1 ? 8 : 4;
+        } else if (wire === 1 || wire === 5) {
+          const dv = new DataView(this.data.buffer,this.data.byteOffset,this.data.byteLength);
+          callback(field,wire === 1 ? dv.getFloat64(this.i,true) : dv.getFloat32(this.i,true));
+          this.i += wire === 1 ? 8 : 4;
+        }
         else throw Error("Unsupported vector tile field");
         if (this.i > this.data.length) throw Error("Truncated vector tile");
       }
@@ -62,7 +66,9 @@
         if (field === 1) name = utf8.decode(value);
         if (field === 2) features.push(value);
         if (field === 3) keys.push(utf8.decode(value));
-        if (field === 4) { let text; new Reader(value).fields((i, v) => { if (i === 1) text = utf8.decode(v); }); values.push(text); }
+        if (field === 4) { let text; new Reader(value).fields((i, v) => { if (i === 1) text = utf8.decode(v);
+          else if (i===6) text = (v>>>1)^-(v&1);
+          else if (i>=2 && i<=7) text = v; }); values.push(text); }
         if (field === 5) extent = value;
       });
       if (!["transportation", "building", "place", "poi"].includes(name)) return;
@@ -74,13 +80,14 @@
           if (field === 3) type = value;
           if (field === 4) geom = value;
         });
-        if (!geom || !tags) continue;
+        if (!geom || (!tags && name !== "building")) continue;
+        tags ??= new Uint8Array();
         if (name === "transportation" && type !== 2 || name === "building" && type !== 3 || (name === "place" || name === "poi") && type !== 1) continue;
         const props = {}, t = new Reader(tags);
         while (t.i < tags.length) {
           const k = t.uint(), v = t.uint();
           if (k >= keys.length || v >= values.length) throw Error("Invalid tile tags");
-          if (["class", "name", "name:en", "rank"].includes(keys[k])) props[keys[k]] = values[v];
+          if (["class", "name", "name:en", "rank", "render_height", "render_min_height", "hide_3d"].includes(keys[k])) props[keys[k]] = values[v];
         }
         if (name === "poi" && !["peak", "volcano", "national_park", "attraction", "monument"].includes(props.class)) continue;
         if (name === "transportation" && !["motorway", "trunk", "primary", "secondary", "tertiary", "street", "minor", "service"].includes(props.class)) continue;
@@ -107,15 +114,74 @@
     if (!/^https:\/\/tiles\.openfreemap\.org\/planet\/[\w-]+\/\{z\}\/\{x\}\/\{y\}\.pbf$/.test(url)) throw Error("Unexpected map tile source");
     template = url; return url;
   }
+  // Keep buffered geometry only within the owning tile and the visible frame.
+  function clipStreet(points, bounds, streets) {
+    let run;
+    for(let i=1;i<points.length;i++){
+      const a=points[i-1], b=points[i];
+      let start=0, end=1;
+      for(let axis=0;axis<2;axis++){
+        const diff=b[axis]-a[axis];
+        if(!diff){
+          if(a[axis]<bounds[axis] || a[axis]>bounds[axis+2]) end=-1;
+          continue;
+        }
+        const t=(bounds[axis]-a[axis])/diff, u=(bounds[axis+2]-a[axis])/diff;
+        start=Math.max(start,Math.min(t,u));
+        end=Math.min(end,Math.max(t,u));
+      }
+      if(start>=end){run=null;continue}
+      const at=t=>a.map((v,k)=>v+t*(b[k]-v));
+      if(!run || start>0){run=[at(start)];streets.push(run)}
+      run.push(at(end));
+      if(end<1) run=null;
+    }
+  }
+  function clipBlock(points,bounds) {
+    for(let edge=0;edge<4 && points.length;edge++){
+      const axis=edge%2, limit=bounds[edge];
+      const inside=p=>edge<2?p[axis]>=limit:p[axis]<=limit;
+      let a=points.at(-1);
+      const clipped=[];
+      for(const b of points){
+        if(inside(a)!==inside(b)){
+          const t=(limit-a[axis])/(b[axis]-a[axis]);
+          clipped.push(a.map((v,k)=>k===axis?limit:v+t*(b[k]-v)));
+        }
+        if(inside(b)) clipped.push(b);
+        a=b;
+      }
+      points=clipped;
+    }
+    return points;
+  }
   function project(features, x, y, size, viewbox, out) {
     const [left, top, right, bottom] = viewbox;
+    const bounds=[Math.max(left,x),Math.max(top,y),Math.min(right,x+size),Math.min(bottom,y+size)];
     for (const feature of features) {
       for (const part of feature.parts) {
         const points = part.points.map(([a,b]) => [x+a*size,y+b*size]);
-        if (!points.length || !points.some(([a,b]) => a>=left && a<=right && b>=top && b<=bottom)) continue;
+        if (!points.length) continue;
+        if(feature.layer==="transportation") clipStreet(points,bounds,out.streets);
+        if(feature.layer==="building" && !feature.props.hide_3d){
+          const footprint=clipBlock(points,bounds);
+          // MVT exterior rings are clockwise in screen space.
+          let area=0;
+          for(let i=0;i<footprint.length;i++){
+            const a=footprint[i],b=footprint[(i+1)%footprint.length];
+            area+=a[0]*b[1]-a[1]*b[0];
+          }
+          if(area>0){
+            const base=Math.max(0,Math.min(1000,Number(feature.props.render_min_height)||0));
+            const roof=Number(feature.props.render_height);
+            const height=roof>base && roof<=1200 ? roof : base+9;
+            out.blocks.push({points:footprint,height,base});
+          }
+        }
+        if (!points.some(([a,b]) => a>=left && a<=right && b>=top && b<=bottom)) continue;
         if (feature.layer === "place" || feature.layer === "poi") {
           const name = feature.props["name:en"] || feature.props.name;
-          if (!name || name.length > 40 || /[<>\x00-\x1f]/.test(name)) continue;
+          if (typeof name !== "string" || !name || name.length > 40 || /[<>\x00-\x1f]/.test(name)) continue;
           const safeName = name.replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/'/g,"&apos;");
           out.labels.push({x: points[0][0], y: points[0][1], name:safeName, rank: Number(feature.props.rank) || (feature.layer === "place" ? 8 : 15)});
           continue;
@@ -129,7 +195,7 @@
   globalThis.mapFeatures = async view => {
     const {x,y,z,n,span} = geo.frame(view);
     const url = await source(), left=x-span/2, top=y-span/3, size=900/span;
-    const out = {roads:"",buildings:"",labels:[]};
+    const out = {roads:"",buildings:"",labels:[],streets:[],blocks:[]};
     const jobs=[];
     for (let row=Math.floor(top);row<y+span/3;row++) for(let col=Math.floor(left);col<x+span/2;col++) {
       const tileUrl=url.replace("{z}",z).replace("{x}",((col%n)+n)%n).replace("{y}",row);
@@ -146,5 +212,5 @@
     out.labels=chosen;
     return out;
   };
-  if (typeof module !== "undefined") module.exports = {decode,geometry};
+  if (typeof module !== "undefined") module.exports = {decode,geometry,project};
 })();

@@ -19,7 +19,7 @@ function mix(colors,t) {
 
 const initial={lat:35.3606,lon:138.7274,width:24,name:"Mount Fuji",palette:"Volcanic",
   finish:"mapped",forest:true,fields:true,desert:true,tundra:true,
-  title:true,water:true,legend:true,roads:true,buildings:true,labels:true,model:false,bands:40,weight:1.6,angle:32,gain:1};
+  title:true,water:true,legend:true,roads:true,buildings:true,labels:true,model:false,bands:40,weight:1.6,angle:32,gain:1,towers:1};
 const places=[initial,{lat:37.7456,lon:-119.5936,name:"Yosemite Valley",width:32},
   {lat:37.751,lon:14.9934,name:"Mount Etna",width:36},
   {lat:39.09,lon:-120.04,name:"Lake Tahoe",width:66},
@@ -31,7 +31,7 @@ const coords=v=>Math.abs(v.lat).toFixed(4)+"°"+(v.lat<0?"S":"N")+"  "+
 const clampWidth=w=>Math.max(2,Math.min(200,Math.round(w)));
 const notify=text=>$("status").textContent=text;
 const ranges={bands:["Contours",8,64,1],weight:["Line weight",.5,4,.1],
-  angle:["Rotation",0,360,1],gain:["Vertical scale",.1,2,.1]};
+  angle:["Rotation",0,360,1],gain:["Vertical scale",.1,2,.1],towers:["Building height",.5,4,.1]};
 
 function settings(str){
   const p=new URLSearchParams(str.split("#").pop());
@@ -73,7 +73,7 @@ function textureControls(){
 }
 function controls(){
   $("ranges").replaceChildren();
-  for(const key of view.model?["angle","gain"]:["bands","weight"]){
+  for(const key of view.model?["angle","gain","towers"]:["bands","weight"]){
     const [label,min,max,step]=ranges[key];
     $("ranges").insertAdjacentHTML("beforeend",'<div class="row"><label for="'+key+'">'+label+
       '</label><output id="'+key+'Value" for="'+key+'"></output></div><input id="'+key+
@@ -120,22 +120,28 @@ function draw(){
   const ink=["Blueprint","Minimal"].includes(palette)?"#152235":"#fff4dc";
   const label=clean(view.name).trim();
   textureControls();
-  for(const key of ["roads","buildings","labels"]) $(key).disabled=view.model;
-  $("map-note").textContent=view.model?"Map details appear in Contours view.":"Details depend on map coverage and zoom.";
+  $("labels").disabled=model;
+  $("map-note").textContent="Details depend on map coverage and zoom.";
   const texture=textureLayer(view,grid.shore);
   const water=view.water&&grid.shore?.visible;
   const scale=view.legend ? .86 : 1;
   let art;
   const map=grid.map||{roads:"",buildings:"",labels:[]};
-  if(!model){
+  if(model){
+    $("towers").disabled=!view.buildings||!map.blocks?.length;
+    $("map-note").textContent=!grid.map?"Map details unavailable.":!map.blocks?.length?
+      "Try Paris or a 1 km city radius for buildings.": "Building heights use map estimates or 9 m by default. Labels appear in Contours.";
+  }else{
     if(!grid.map) $("map-note").textContent="Map details unavailable. Check your connection and retry.";
     else if(view.buildings&&!map.buildings) $("map-note").textContent="No building footprints here. Try a 1 km radius in a city or select Paris.";
     else if(view.roads&&!map.roads) $("map-note").textContent="No roads mapped at this scale.";
     else $("map-note").textContent="Roads use cream lines with dark edges. Buildings are blue.";
   }
-  const detail=renderDetails(map,view,paper);
+  const detail=model?"":renderDetails(map,view,paper);
   if(model){
-    art=relief({heights,angle,gain,paper,inks,cover:texture.at,wet:water?grid.shore.wet:null});
+    art=relief({heights,angle,gain,paper,inks,width,towers:view.towers,
+      urban:!!map.blocks?.length,blocks:view.buildings?map.blocks:[],streets:view.roads?map.streets:[],
+      cover:texture.at,wet:water?grid.shore.wet:null});
     art=title?art:'<g transform="translate(0 45)">'+art+'</g>';
   }else{
     if(lines?.length!==bands){
@@ -156,7 +162,7 @@ function draw(){
     <metadata>Mapzen Terrain Tiles. Attribution in credits.txt and https://github.com/tilezen/joerd/blob/master/docs/attribution.md</metadata>
     <rect width="900" height="600" fill="${paper}"/>${waves}${texture.defs}${art}${legend}${footer}
     <rect x="0" y="580" width="505" height="20" fill="${paper}"/>
-    <text x="25" y="593" font-size="10" font-family="Arial,sans-serif" fill="${ink}">ATLAS  /  Mapzen · USGS &amp; contributors${water||texture.at||(!model&&grid.map)?" · OpenFreeMap / OpenMapTiles © OpenStreetMap contributors":""}</text></svg>`;
+    <text x="25" y="593" font-size="10" font-family="Arial,sans-serif" fill="${ink}">ATLAS  /  Mapzen · USGS &amp; contributors${water||texture.at||grid.map?" · OpenFreeMap / OpenMapTiles © OpenStreetMap contributors":""}</text></svg>`;
   $("radius").value=width/2;
   $("width").textContent=width+" km";
   $("plus").disabled=width<=2;
@@ -167,7 +173,7 @@ function draw(){
   for(const b of $("inks").children) b.setAttribute("aria-pressed",b.title===palette);
   for(const key of Object.keys(ranges)) if($(key)){
     $(key).value=view[key];
-    $(key+"Value").value=Number(view[key].toFixed(1))+({angle:"°",weight:" px",gain:"×"}[key]||"");
+    $(key+"Value").value=Number(view[key].toFixed(1))+({angle:"°",weight:" px",gain:"×",towers:"×"}[key]||"");
   }
   $("hint").textContent=high-low<1?"Nearly flat area · Try zooming out":model?"Drag to rotate":"Drag to pan · Click to center";
   $("elevation").textContent=range;
